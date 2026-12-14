@@ -1,0 +1,108 @@
+/* Create / edit group form and the meeting place picker (designs/create-group.png). */
+.group-form__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-sm);
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.meeting-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.meeting-picker legend {
+  margin-bottom: var(--space-xs);
+  padding: 0;
+}
+
+.meeting-picker__empty {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.meeting-picker__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-sm);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.meeting-option {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  transition: border-color var(--duration-state) var(--ease-state);
+}
+
+.meeting-option--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-container);
+}
+
+.meeting-option input {
+  flex-shrink: 0;
+  margin-top: 4px;
+  accent-color: var(--color-primary);
+}
+
+.meeting-option__label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  cursor: pointer;
+}
+
+.meeting-option__name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.meeting-option__local {
+  font-weight: 500;
+  color: var(--color-text-muted);
+}
+
+.meeting-option__meta {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.meeting-option__meta svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.meeting-option__map {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+}

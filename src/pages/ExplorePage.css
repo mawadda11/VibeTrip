@@ -1,0 +1,16 @@
+.explore-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+  margin-bottom: var(--space-xl);
+}
+
+.explore-header > div:first-child {
+  flex: 1 1 420px;
+}
+
+.places-grid {
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+}

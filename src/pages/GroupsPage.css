@@ -1,0 +1,49 @@
+/* Groups page: filter panel and results grid (designs/groups.png). */
+.group-filters {
+  display: grid;
+  grid-template-columns: 2fr repeat(4, minmax(140px, 1fr));
+  gap: var(--space-md);
+  align-items: end;
+  margin-bottom: var(--space-lg);
+  padding: var(--space-lg);
+}
+
+.group-filters__footer {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.group-filters__count {
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.groups-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--space-lg);
+}
+
+@media (max-width: 960px) {
+  .group-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .group-filters__search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 520px) {
+  .group-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .groups-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

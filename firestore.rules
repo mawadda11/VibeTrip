@@ -1,0 +1,279 @@
+rules_version = '2';
+
+// Firestore security rules for VibeTrip.
+// Publish them in Firebase console > Firestore Database > Rules.
+// Tested by tests/e2e/rules.test.mjs and tests/e2e/groups-rules.test.mjs (run after publishing).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isUser(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isShortString(value, maxLength) {
+      return value is string && value.size() <= maxLength;
+    }
+
+    // Timestamps must come from serverTimestamp() so users cannot fake dates.
+    function isServerTime(value) {
+      return value == request.time;
+    }
+
+    // ---------- User profiles (private: owner only) ----------
+    function validPrivacy(privacy) {
+      return privacy is map
+        && privacy.keys().hasOnly(['showCity', 'showFavoriteMoods'])
+        && privacy.showCity is bool
+        && privacy.showFavoriteMoods is bool;
+    }
+
+    function validProfile(data) {
+      return data.keys().hasOnly([
+          'displayName', 'email', 'city', 'bio', 'favoriteMoods', 'privacy',
+          'isPublic', 'createdAt', 'updatedAt',
+          'favoriteMood' // legacy field from Phase 1 documents
+        ])
+        && data.displayName is string
+        && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && isShortString(data.city, 50)
+        && isShortString(data.bio, 200)
+        && data.favoriteMoods is list && data.favoriteMoods.size() <= 4
+        && data.favoriteMoods.hasOnly(['relax', 'adventure', 'fun', 'culture'])
+        && validPrivacy(data.privacy)
+        && data.isPublic == false // profiles stay private in this release
+        && data.createdAt is timestamp
+        && (!('favoriteMood' in data) || isShortString(data.favoriteMood, 20));
+    }
+
+    match /users/{userId} {
+      allow read: if isUser(userId);
+      allow create: if isUser(userId)
+        && validProfile(request.resource.data)
+        && request.resource.data.email == request.auth.token.email
+        && isServerTime(request.resource.data.createdAt)
+        && !('updatedAt' in request.resource.data);
+      allow update: if isUser(userId)
+        && validProfile(request.resource.data)
+        // email and creation date can never be changed
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isServerTime(request.resource.data.updatedAt);
+      allow delete: if isUser(userId);
+    }
+
+    // ---------- Saved outing plans (private: owner only) ----------
+    function validPlan(data) {
+      return data.keys().hasOnly([
+          'userId', 'placeId', 'name', 'localName', 'address', 'category', 'mood',
+          'city', 'lat', 'lon', 'wikidataId', 'plannedDate', 'note', 'createdAt', 'updatedAt'
+        ])
+        && data.userId == request.auth.uid
+        && data.placeId is string && data.placeId.size() > 0 && data.placeId.size() <= 300
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 150
+        && isShortString(data.localName, 150)
+        && isShortString(data.address, 200)
+        && isShortString(data.category, 100)
+        && data.mood in ['relax', 'adventure', 'fun', 'culture']
+        && isShortString(data.city, 50)
+        && data.lat is number && data.lon is number
+        && isShortString(data.wikidataId, 20)
+        // plannedDate is '' or a YYYY-MM-DD date
+        && data.plannedDate is string
+        && (data.plannedDate == '' || data.plannedDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && isShortString(data.note, 300);
+    }
+
+    match /plans/{planId} {
+      allow read, delete: if signedIn() && resource.data.userId == request.auth.uid;
+      // Document id must be "<uid>_<placeId>" so a place can only be saved once.
+      allow create: if signedIn()
+        && validPlan(request.resource.data)
+        && planId == request.auth.uid + '_' + request.resource.data.placeId
+        && isServerTime(request.resource.data.createdAt)
+        && !('updatedAt' in request.resource.data);
+      // Only the planned date and note can change after saving.
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && validPlan(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plannedDate', 'note', 'updatedAt'])
+        && isServerTime(request.resource.data.updatedAt);
+    }
+
+    // ---------- Shared helper for updates ----------
+    // True when the update changes only the listed fields.
+    function changedOnly(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // ---------- Social outing groups (Phase 3) ----------
+    function groupPath(groupId) {
+      return /databases/$(database)/documents/groups/$(groupId);
+    }
+
+    function requestPath(requestId) {
+      return /databases/$(database)/documents/joinRequests/$(requestId);
+    }
+
+    function validMeetingPlace(place) {
+      return place is map
+        && place.keys().hasOnly(['name', 'address', 'category', 'lat', 'lon'])
+        && place.name is string && place.name.size() > 0 && place.name.size() <= 150
+        && isShortString(place.address, 200)
+        && isShortString(place.category, 100)
+        && place.lat is number && place.lon is number;
+    }
+
+    function validGroup(data) {
+      return data.keys().hasOnly([
+          'organizerId', 'organizerName', 'title', 'description', 'mood', 'city', 'dateTime',
+          'maxParticipants', 'meetingPlace', 'memberIds', 'memberNames', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.organizerName is string && data.organizerName.size() >= 1 && data.organizerName.size() <= 50
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 80
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 500
+        && data.mood in ['relax', 'adventure', 'fun', 'culture']
+        && data.city in ['Riyadh', 'Jeddah', 'Makkah', 'Madinah', 'Dammam', 'Abha', 'Taif', 'AlUla']
+        && data.dateTime is timestamp
+        && data.maxParticipants is int && data.maxParticipants >= 2 && data.maxParticipants <= 10
+        && validMeetingPlace(data.meetingPlace)
+        && data.memberIds is list && data.memberNames is list
+        && data.memberIds.size() == data.memberNames.size()
+        && data.memberIds.size() <= data.maxParticipants // capacity can never be exceeded
+        && data.status in ['active', 'cancelled']
+        && data.createdAt is timestamp;
+    }
+
+    // Outings must be in the future and at most about one year ahead.
+    function validFutureDate(dateTime) {
+      return dateTime > request.time && dateTime < request.time + duration.value(366, 'd');
+    }
+
+    // Organizer edits the outing details (never the organizer, members or status).
+    function isGroupEdit() {
+      return changedOnly(['title', 'description', 'mood', 'city', 'dateTime', 'maxParticipants', 'meetingPlace', 'updatedAt'])
+        && resource.data.status == 'active'
+        && validFutureDate(request.resource.data.dateTime);
+    }
+
+    // Organizer cancels the outing (one way: a cancelled group cannot be reopened).
+    function isGroupCancel() {
+      return changedOnly(['status', 'updatedAt'])
+        && resource.data.status == 'active'
+        && request.resource.data.status == 'cancelled';
+    }
+
+    // Exactly one member is added at the end of the list, and only in the same
+    // transaction that changes their join request from "pending" to "accepted".
+    function isMemberAdded(groupId) {
+      return changedOnly(['memberIds', 'memberNames', 'updatedAt'])
+        && resource.data.status == 'active'
+        && resource.data.dateTime > request.time
+        && request.resource.data.memberIds.size() == resource.data.memberIds.size() + 1
+        && isAcceptedMember(
+          groupId,
+          request.resource.data.memberIds[resource.data.memberIds.size()],
+          request.resource.data.memberNames[resource.data.memberIds.size()]
+        );
+    }
+
+    function isAcceptedMember(groupId, memberId, memberName) {
+      return request.resource.data.memberIds == resource.data.memberIds.concat([memberId])
+        && request.resource.data.memberNames == resource.data.memberNames.concat([memberName])
+        && !(memberId in resource.data.memberIds) // no duplicate participants
+        && get(requestPath(groupId + '_' + memberId)).data.status == 'pending'
+        && getAfter(requestPath(groupId + '_' + memberId)).data.status == 'accepted'
+        && get(requestPath(groupId + '_' + memberId)).data.displayName == memberName;
+    }
+
+    match /groups/{groupId} {
+      // Any signed-in user can browse groups (no private data is stored on a group).
+      allow read: if signedIn();
+      // The creator becomes the organizer and the only member of a new, active group.
+      allow create: if signedIn()
+        && validGroup(request.resource.data)
+        && request.resource.data.organizerId == request.auth.uid
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.memberNames == [request.resource.data.organizerName]
+        && request.resource.data.status == 'active'
+        && validFutureDate(request.resource.data.dateTime)
+        && isServerTime(request.resource.data.createdAt)
+        && !('updatedAt' in request.resource.data);
+      // Only the organizer can change a group, and only in one of the three allowed ways.
+      // organizerId, organizerName and createdAt are in no allowed list, so they never change.
+      allow update: if signedIn()
+        && resource.data.organizerId == request.auth.uid
+        && validGroup(request.resource.data)
+        && isServerTime(request.resource.data.updatedAt)
+        && (isGroupEdit() || isGroupCancel() || isMemberAdded(groupId));
+      // A group can only be deleted by its organizer after it was cancelled.
+      allow delete: if signedIn()
+        && resource.data.organizerId == request.auth.uid
+        && resource.data.status == 'cancelled';
+    }
+
+    // ---------- Join requests (Phase 3, private) ----------
+    function canJoin(group, data) {
+      return group.organizerId == data.organizerId
+        && group.organizerId != request.auth.uid // organizers cannot join their own group
+        && !(request.auth.uid in group.memberIds) // already a participant
+        && group.status == 'active'
+        && group.dateTime > request.time // not expired
+        && group.memberIds.size() < group.maxParticipants; // not full
+    }
+
+    function validNewRequest(requestId, data) {
+      return data.keys().hasOnly([
+          'groupId', 'userId', 'organizerId', 'displayName', 'city', 'favoriteMoods', 'status', 'createdAt'
+        ])
+        && data.userId == request.auth.uid
+        && data.groupId is string
+        // One request per user per group: the id must be "<groupId>_<uid>".
+        && requestId == data.groupId + '_' + request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 50
+        && isShortString(data.city, 50)
+        && data.favoriteMoods is list && data.favoriteMoods.size() <= 4
+        && data.favoriteMoods.hasOnly(['relax', 'adventure', 'fun', 'culture'])
+        && data.status == 'pending' // users can never accept their own request
+        && isServerTime(data.createdAt)
+        && canJoin(get(groupPath(data.groupId)).data, data);
+    }
+
+    match /joinRequests/{requestId} {
+      // Only the requester and the group's organizer can read a request. A user may
+      // also check that their OWN request does not exist yet (its id ends with their uid).
+      allow get: if signedIn() && (
+        (resource == null && requestId.matches('.*_' + request.auth.uid))
+        || resource.data.userId == request.auth.uid
+        || resource.data.organizerId == request.auth.uid
+      );
+      allow list: if signedIn()
+        && (resource.data.userId == request.auth.uid || resource.data.organizerId == request.auth.uid);
+      allow create: if signedIn() && validNewRequest(requestId, request.resource.data);
+      // Only the organizer answers a pending request. Accepting is allowed only when the
+      // same transaction adds the user to the group's members (checked with getAfter).
+      allow update: if signedIn()
+        && resource.data.organizerId == request.auth.uid
+        && resource.data.status == 'pending'
+        && changedOnly(['status', 'updatedAt'])
+        && isServerTime(request.resource.data.updatedAt)
+        && (
+          request.resource.data.status == 'declined'
+          || (request.resource.data.status == 'accepted'
+            && !(resource.data.userId in get(groupPath(resource.data.groupId)).data.memberIds)
+            && resource.data.userId in getAfter(groupPath(resource.data.groupId)).data.memberIds)
+        );
+      // Requesters can withdraw a pending request; requests of deleted/cancelled groups can be cleaned up.
+      allow delete: if signedIn() && (
+        (resource.data.userId == request.auth.uid
+          && (resource.data.status == 'pending' || !exists(groupPath(resource.data.groupId))))
+        || (resource.data.organizerId == request.auth.uid
+          && (!exists(groupPath(resource.data.groupId))
+            || get(groupPath(resource.data.groupId)).data.status == 'cancelled'))
+      );
+    }
+  }
+}

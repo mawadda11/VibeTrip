@@ -1,0 +1,111 @@
+.auth-layout {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 100vh;
+}
+
+.auth-layout__photo {
+  --color-focus: var(--color-accent);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 48px;
+  overflow: hidden;
+  color: #fff;
+}
+
+.auth-layout__photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.auth-layout__overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(32, 45, 41, 0.88), rgba(32, 45, 41, 0.3) 55%, rgba(32, 45, 41, 0.25));
+}
+
+.auth-layout__photo-top,
+.auth-layout__photo-text {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-layout__photo-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  max-width: 440px;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.auth-layout__place {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-accent);
+}
+
+.auth-layout__slogan {
+  color: #fff;
+}
+
+.auth-layout__main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px var(--space-lg);
+}
+
+.auth-layout__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  width: 100%;
+  max-width: 440px;
+}
+
+.auth-layout__subtitle {
+  margin-top: var(--space-xs);
+  color: var(--color-text-muted);
+}
+
+.auth-card {
+  padding: var(--space-xl);
+}
+
+.auth-switch {
+  text-align: center;
+  font-size: 14px;
+  color: var(--color-text-muted);
+}
+
+.auth-switch a {
+  font-weight: 600;
+  margin-left: var(--space-xs);
+}
+
+@media (max-width: 960px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  /* On small screens the photo becomes a short banner above the form. */
+  .auth-layout__photo {
+    min-height: 220px;
+    padding: var(--space-lg);
+  }
+
+  .auth-layout__slogan {
+    font-size: 24px;
+    line-height: 32px;
+  }
+
+  /* Keep the small banner simple: logo, slogan and photo credit only. */
+  .auth-layout__photo-text > p:not(.auth-layout__slogan) {
+    display: none;
+  }
+}
